@@ -1,0 +1,12 @@
+import Link from "@/components/ui/link";
+import { DIFFICULTY, MODE_NAMES } from "@/components/mission/labels";
+import { Badge, Button, Empty, PageHeader } from "@/components/ui";
+import { ActionButton } from "@/components/ui/action";
+import { DataTable } from "@/components/ui/table";
+import { db } from "@/lib/database/client";
+import { teacherPage } from "@/lib/server/session";
+export const metadata = { title: "Missions" };
+export default async function Missions() {
+  const u = await teacherPage(), levels = await db.learningLevel.findMany({ orderBy: [{ course: { isDefault: "desc" } }, { courseId: "asc" }, { position: "asc" }], include: { course: { select: { title: true, isDefault: true } }, missions: { orderBy: { position: "asc" }, include: { author: { select: { name: true } }, _count: { select: { submissions: true } } } } } });
+  return <div className="space-y-8"><PageHeader title="Missions" description="Everything here can be edited. Unpublished missions are hidden from students." actions={levels.length > 0 && <Button asChild><Link href="/teacher/missions/new">Create mission</Link></Button>} />{!levels.length && <Empty title="Create a level first" />}{levels.map((l) => <section key={l.id}><h2 className="mb-2 font-semibold">{l.course.isDefault ? "" : `${l.course.title}: `}{l.position}. {l.title}</h2><DataTable empty="No missions in this level" head={["Mission", "Type", "Difficulty", "Author", "Status", ""]} right={[]} rows={l.missions.map((x) => ({ key: x.id, cells: [<Link key="t" href={`/teacher/missions/${x.id}`} className="font-medium hover:text-primary">{x.title}</Link>, MODE_NAMES[x.mode], DIFFICULTY[x.difficulty], x.author?.name ?? "CodeFlow", <Badge key="s" tone={x.published ? "good" : "neutral"}>{x.published ? "Published" : "Draft"}</Badge>, <span key="a" className="flex justify-end gap-1"><ActionButton size="sm" variant="ghost" path={`/api/teacher/missions/${x.id}`} method="PATCH" body={{ published: !x.published }} done={x.published ? "Mission unpublished." : "Mission published."}>{x.published ? "Unpublish" : "Publish"}</ActionButton>{!x._count.submissions && (u.role === "ADMIN" || x.authorId === u.id) && <ActionButton size="sm" variant="danger" path={`/api/teacher/missions/${x.id}`} method="DELETE" done="Mission deleted." confirm={{ title: `Delete ${x.title}?`, description: "This mission is removed permanently.", action: "Delete mission" }}>Delete</ActionButton>}</span>] }))} /></section>)}</div>;
+}

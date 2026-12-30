@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: CodeFlow on one server with HTTPS, a private bucket for releases and backups, and no SSH port.
+Parameters:
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Description: Ubuntu 24.04. Set once by "npm run aws -- up". A new value would replace the server and its database.
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues: [t3.small, t3.medium, t3.large, t3.xlarge]
+  DiskSize:
+    Type: Number
+    Default: 30
+    MinValue: 20
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties: { CidrBlock: 10.20.0.0/24, EnableDnsHostnames: true, Tags: [{ Key: Name, Value: !Ref AWS::StackName }] }
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Gateway }
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, CidrBlock: 10.20.0.0/25 }
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref Routes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Gateway }
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref Routes }
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Web traffic only. Administrators connect through Session Manager.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: backups, Status: Enabled, Prefix: backups/, ExpirationInDays: 30, NoncurrentVersionExpiration: { NoncurrentDays: 7 } }
+          - { Id: releases, Status: Enabled, Prefix: releases/, ExpirationInDays: 90, NoncurrentVersionExpiration: { NoncurrentDays: 7 } }
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: s3:GetObject, Resource: [!Sub "${Bucket.Arn}/releases/*", !Sub "${Bucket.Arn}/backups/*"] }
+              - { Effect: Allow, Action: s3:PutObject, Resource: !Sub "${Bucket.Arn}/backups/*" }
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref ServerRole] }
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: [DefaultRoute, SubnetRoutes]
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ServerProfile
+      # The database is on this disk, so the server cannot be removed by accident and the disk survives it.
+      DisableApiTermination: true
+      # One network hop: programs inside containers cannot read the server's AWS credentials.
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      NetworkInterfaces: [{ DeviceIndex: "0", SubnetId: !Ref Subnet, AssociatePublicIpAddress: true, GroupSet: [!Ref Firewall] }]
+      BlockDeviceMappings:
+        - { DeviceName: /dev/sda1, Ebs: { VolumeType: gp3, VolumeSize: !Ref DiskSize, Encrypted: true, DeleteOnTermination: false } }
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -eux
+          mkdir -p /etc/docker /opt/codeflow/releases
+          echo '{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }' > /etc/docker/daemon.json
+          # Building the app needs more memory than running it.
+          fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y docker.io docker-compose-v2 docker-buildx
+          snap install aws-cli --classic
+          echo '${Bucket}' > /opt/codeflow/bucket
+          echo '17 19 * * * root test -e /opt/codeflow/current && bash /opt/codeflow/current/deploy/aws/server.sh backup 2>&1 | logger -t codeflow-backup' > /etc/cron.d/codeflow
+          touch /opt/codeflow/ready
+  Address:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties: { Domain: vpc, InstanceId: !Ref Server }
+Outputs:
+  Address: { Description: Point the DNS A record of your domain here, Value: !Ref Address }
+  ServerId: { Value: !Ref Server }
+  BucketName: { Value: !Ref Bucket }

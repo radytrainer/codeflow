@@ -1,0 +1,11 @@
+import Link from "@/components/ui/link";
+import { Badge, Button, Empty, PageHeader } from "@/components/ui";
+import { ActionButton } from "@/components/ui/action";
+import { DataTable } from "@/components/ui/table";
+import { db } from "@/lib/database/client";
+import { teacherPage } from "@/lib/server/session";
+export const metadata = { title: "Lessons" };
+export default async function Lessons() {
+  const u = await teacherPage(), levels = await db.learningLevel.findMany({ orderBy: [{ course: { isDefault: "desc" } }, { courseId: "asc" }, { position: "asc" }], include: { course: { select: { title: true, isDefault: true } }, lessons: { orderBy: { position: "asc" }, include: { author: { select: { name: true } }, _count: { select: { content: true, progress: true } } } } } });
+  return <div className="space-y-8"><PageHeader title="Lessons" description="Everything here can be edited. Unpublished lessons are hidden from students." actions={levels.length > 0 && <Button asChild><Link href="/teacher/lessons/new">Create lesson</Link></Button>} />{!levels.length && <Empty title="Create a level first" />}{levels.map((l) => <section key={l.id}><h2 className="mb-2 font-semibold">{l.course.isDefault ? "" : `${l.course.title}: `}{l.position}. {l.title}</h2><DataTable empty="No lessons in this level" head={["Lesson", "Minutes", "Sections", "Author", "Status", ""]} right={[1, 2]} rows={l.lessons.map((x) => ({ key: x.id, cells: [<Link key="t" href={`/teacher/lessons/${x.id}`} className="font-medium hover:text-primary">{x.title}</Link>, x.minutes, x._count.content, x.author?.name ?? "CodeFlow", <Badge key="s" tone={x.published ? "good" : "neutral"}>{x.published ? "Published" : "Draft"}</Badge>, <span key="a" className="flex justify-end gap-1"><ActionButton size="sm" variant="ghost" path={`/api/teacher/lessons/${x.id}`} method="PATCH" body={{ published: !x.published }} done={x.published ? "Lesson unpublished." : "Lesson published."}>{x.published ? "Unpublish" : "Publish"}</ActionButton>{!x._count.progress && (u.role === "ADMIN" || x.authorId === u.id) && <ActionButton size="sm" variant="danger" path={`/api/teacher/lessons/${x.id}`} method="DELETE" done="Lesson deleted." confirm={{ title: `Delete ${x.title}?`, description: "This lesson is removed permanently.", action: "Delete lesson" }}>Delete</ActionButton>}</span>] }))} /></section>)}</div>;
+}

@@ -1,0 +1,2 @@
+
+import { useTr } from "#tr";export default function Loading() { const tr = useTr(); return <div role="status" aria-label={tr("Loading")} className="animate-pulse space-y-4"><div className="h-9 w-64 rounded-lg bg-muted" /><div className="h-4 w-96 max-w-full rounded bg-muted" /><div className="grid gap-4 pt-4 md:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="h-32 rounded-lg bg-muted" />)}</div><div className="h-72 rounded-lg bg-muted" /></div>; }

@@ -1,0 +1,78 @@
+{
+  "name": "codeflow",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "assets": "node scripts/copy-assets.mjs",
+    "postinstall": "node scripts/copy-assets.mjs && prisma generate",
+    "setup": "node scripts/setup.mjs",
+    "db:start": "node scripts/dev-db.mjs",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
+    "aws": "node scripts/aws.mjs",
+    "user:admin": "node --env-file-if-exists=.env scripts/set-admin.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests prisma scripts",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "pretest:e2e": "next build",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@babel/parser": "^7.29.21",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/noto-sans-khmer": "^6.0.0",
+    "@monaco-editor/react": "^4.7.0",
+    "@prisma/client": "^6.19.3",
+    "@xyflow/react": "^12.12.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "firebase": "^13.5.1",
+    "framer-motion": "^15.0.3",
+    "html-to-image": "^2.3.75",
+    "jose": "^6.3.1",
+    "lucide-react": "^1.96.0",
+    "monaco-editor": "^0.52.2",
+    "next": "^16.5.3",
+    "next-themes": "^0.4.6",
+    "pyodide": "^314.0.8",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@babel/types": "^7.29.20",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "embedded-postgres": "^17.10.0-beta.17",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "prisma": "^6.19.3",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "imports": {
+    "#tr": {
+      "react-server": "./src/lib/i18n/use-tr.server.ts",
+      "default": "./src/lib/i18n/use-tr.ts"
+    }
+  }
+}

@@ -1,0 +1,545 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum MissionMode {
+  BUILD
+  CODE
+  PREDICT
+  DEBUG
+  ASSESSMENT
+}
+
+enum MissionKind {
+  PRACTICE
+  CHALLENGE
+  ASSESSMENT
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum SubmissionStatus {
+  DRAFT
+  FAILED
+  PASSED
+  NEEDS_REVISION
+}
+
+enum AssignmentStatus {
+  SUBMITTED
+  PASSED
+  NEEDS_REVISION
+}
+
+enum Language {
+  PYTHON
+  JAVASCRIPT
+  FLOWCHART
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String
+  role           Role      @default(STUDENT)
+  disabled       Boolean   @default(false)
+  firebaseUid    String?   @unique @map("firebase_uid")
+  passwordHash   String?   @map("password_hash")
+  /// Raised on password change or sign-out-everywhere to invalidate old sessions.
+  sessionVersion Int       @default(0) @map("session_version")
+  resetTokenHash String?   @unique @map("reset_token_hash")
+  resetExpires   DateTime? @map("reset_expires")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  studentProfile        StudentProfile?
+  teacherProfile        TeacherProfile?
+  taughtClasses         Class[]
+  enrollments           ClassStudent[]
+  submissions           StudentSubmission[]
+  progress              StudentProgress[]
+  achievements          StudentAchievement[]
+  xpEvents              XpEvent[]
+  sessions              LearningSession[]
+  projects              Project[]
+  aiUsage               AiTutorUsage[]
+  feedbackGiven         Feedback[]
+  assignmentsMade       Assignment[]           @relation("AssignmentTeacher")
+  assignmentsFor        Assignment[]           @relation("AssignmentStudent")
+  assignmentSubmissions AssignmentSubmission[]
+  lessonsAuthored       Lesson[]
+  missionsAuthored      Mission[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model StudentProfile {
+  userId            String    @id @map("user_id")
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  xp                Int       @default(0)
+  streak            Int       @default(0)
+  longestStreak     Int       @default(0) @map("longest_streak")
+  lastActiveDate    DateTime? @map("last_active_date") @db.Date
+  preferredLanguage Language  @default(PYTHON) @map("preferred_language")
+  showOnLeaderboard Boolean   @default(true) @map("show_on_leaderboard")
+  bio               String    @default("")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@index([xp(sort: Desc)])
+  @@map("student_profiles")
+}
+
+model TeacherProfile {
+  userId     String   @id @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department String   @default("")
+  bio        String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("teacher_profiles")
+}
+
+model Class {
+  id          String         @id @default(cuid())
+  name        String
+  description String         @default("")
+  joinCode    String         @unique @map("join_code")
+  teacherId   String         @map("teacher_id")
+  teacher     User           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  courseId    String?        @map("course_id")
+  course      Course?        @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  students    ClassStudent[]
+  assignments Assignment[]
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  @@index([teacherId])
+  @@index([courseId])
+  @@map("classes")
+}
+
+model ClassStudent {
+  classId   String   @map("class_id")
+  studentId String   @map("student_id")
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  @@id([classId, studentId])
+  @@index([studentId])
+  @@map("class_students")
+}
+
+model Course {
+  id          String          @id @default(cuid())
+  slug        String          @unique
+  title       String
+  description String          @default("")
+  published   Boolean         @default(true)
+  /// The default course is available to every student.
+  isDefault   Boolean         @default(false) @map("is_default")
+  levels      LearningLevel[]
+  classes     Class[]
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  @@map("courses")
+}
+
+model LearningLevel {
+  id           String    @id @default(cuid())
+  courseId     String    @map("course_id")
+  course       Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  position     Int
+  title        String
+  introduction String
+  objectives   String[]
+  topics       String[]
+  summary      String    @default("")
+  published    Boolean   @default(true)
+  lessons      Lesson[]
+  missions     Mission[]
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([courseId, position])
+  @@map("learning_levels")
+}
+
+model Lesson {
+  id        String            @id @default(cuid())
+  levelId   String            @map("level_id")
+  level     LearningLevel     @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  authorId  String?           @map("author_id")
+  author    User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  position  Int
+  title     String
+  summary   String            @default("")
+  minutes   Int               @default(8)
+  published Boolean           @default(true)
+  content   LessonContent[]
+  progress  StudentProgress[]
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  @@index([levelId, position])
+  @@map("lessons")
+}
+
+model LessonContent {
+  id        String   @id @default(cuid())
+  lessonId  String   @map("lesson_id")
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  position  Int
+  /// text | example | quiz | order
+  kind      String
+  body      Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([lessonId, position])
+  @@map("lesson_content")
+}
+
+model Mission {
+  id                 String              @id @default(cuid())
+  levelId            String              @map("level_id")
+  level              LearningLevel       @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  authorId           String?             @map("author_id")
+  author             User?               @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  position           Int
+  title              String
+  problem            String
+  mode               MissionMode
+  kind               MissionKind         @default(PRACTICE)
+  difficulty         Difficulty          @default(EASY)
+  concept            String              @default("sequence")
+  hints              String[]
+  explanation        String              @default("")
+  requiredBlocks     String[]            @map("required_blocks")
+  /// Reference solution, kept on the server.
+  solutionPython     String              @default("") @map("solution_python")
+  solutionJavascript String              @default("") @map("solution_javascript")
+  starterPython      String              @default("") @map("starter_python")
+  starterJavascript  String              @default("") @map("starter_javascript")
+  starterFlowchart   Json?               @map("starter_flowchart") @db.JsonB
+  published          Boolean             @default(true)
+  tasks              MissionTask[]
+  testCases          TestCase[]
+  submissions        StudentSubmission[]
+  assignments        Assignment[]
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+
+  @@index([levelId, position])
+  @@index([mode])
+  @@map("missions")
+}
+
+/// Questions used by Predict and Assessment missions.
+model MissionTask {
+  id          String   @id @default(cuid())
+  missionId   String   @map("mission_id")
+  mission     Mission  @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  position    Int
+  /// choice | text | order
+  kind        String
+  prompt      String
+  options     String[]
+  answer      String
+  explanation String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([missionId, position])
+  @@map("mission_tasks")
+}
+
+model TestCase {
+  id        String            @id @default(cuid())
+  missionId String            @map("mission_id")
+  mission   Mission           @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  position  Int
+  name      String
+  inputs    String[]
+  expected  String
+  hidden    Boolean           @default(false)
+  results   ExecutionResult[]
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  @@unique([missionId, position])
+  @@map("test_cases")
+}
+
+model FlowchartTemplate {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  description String
+  concept     String
+  flowchart   Json     @db.JsonB
+  python      String
+  javascript  String
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("flowchart_templates")
+}
+
+/// Free-form student work saved from the workspaces.
+model Project {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  language  Language @default(FLOWCHART)
+  flowchart Json?    @db.JsonB
+  source    String   @default("")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, updatedAt])
+  @@map("projects")
+}
+
+/// Current state of one student's work on one mission.
+model StudentSubmission {
+  id                    String                 @id @default(cuid())
+  userId                String                 @map("user_id")
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  missionId             String                 @map("mission_id")
+  mission               Mission                @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  status                SubmissionStatus       @default(DRAFT)
+  language              Language               @default(FLOWCHART)
+  flowchart             Json?                  @db.JsonB
+  source                String                 @default("")
+  answers               Json?                  @db.JsonB
+  score                 Int                    @default(0)
+  bestScore             Int                    @default(0) @map("best_score")
+  attempts              Int                    @default(0)
+  hintsUsed             Int                    @default(0) @map("hints_used")
+  passedAt              DateTime?              @map("passed_at")
+  submittedAt           DateTime?              @map("submitted_at")
+  versions              SubmissionVersion[]
+  feedback              Feedback[]
+  assignmentSubmissions AssignmentSubmission[]
+  createdAt             DateTime               @default(now()) @map("created_at")
+  updatedAt             DateTime               @updatedAt @map("updated_at")
+
+  @@unique([userId, missionId])
+  @@index([missionId])
+  @@index([submittedAt])
+  @@map("student_submissions")
+}
+
+/// Immutable copy of every graded attempt.
+model SubmissionVersion {
+  id           String            @id @default(cuid())
+  submissionId String            @map("submission_id")
+  submission   StudentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  version      Int
+  language     Language
+  flowchart    Json?             @db.JsonB
+  source       String            @default("")
+  answers      Json?             @db.JsonB
+  passed       Boolean
+  score        Int
+  hintsUsed    Int               @default(0) @map("hints_used")
+  notes        String[]
+  results      ExecutionResult[]
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  @@unique([submissionId, version])
+  @@index([createdAt])
+  @@map("submission_versions")
+}
+
+model ExecutionResult {
+  id         String            @id @default(cuid())
+  versionId  String            @map("version_id")
+  version    SubmissionVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  testCaseId String?           @map("test_case_id")
+  testCase   TestCase?         @relation(fields: [testCaseId], references: [id], onDelete: SetNull)
+  name       String
+  inputs     String[]
+  expected   String
+  actual     String
+  passed     Boolean
+  error      String?
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  @@index([versionId])
+  @@index([testCaseId])
+  @@map("execution_results")
+}
+
+model StudentProgress {
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId    String    @map("lesson_id")
+  lesson      Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  percent     Int       @default(0)
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@id([userId, lessonId])
+  @@index([lessonId])
+  @@map("student_progress")
+}
+
+/// Ledger of awarded XP. The unique key makes every reward one-time.
+model XpEvent {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reason    String
+  reference String
+  amount    Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, reason, reference])
+  @@index([userId, createdAt])
+  @@map("xp_events")
+}
+
+model Achievement {
+  id          String               @id
+  title       String
+  description String
+  icon        String
+  position    Int
+  students    StudentAchievement[]
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  @@map("achievements")
+}
+
+model StudentAchievement {
+  userId        String      @map("user_id")
+  achievementId String      @map("achievement_id")
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  earnedAt      DateTime    @default(now()) @map("earned_at")
+
+  @@id([userId, achievementId])
+  @@index([achievementId])
+  @@map("student_achievements")
+}
+
+/// Targets a whole class or, when studentId is set, one student of that class.
+model Assignment {
+  id           String                 @id @default(cuid())
+  teacherId    String                 @map("teacher_id")
+  teacher      User                   @relation("AssignmentTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  classId      String                 @map("class_id")
+  class        Class                  @relation(fields: [classId], references: [id], onDelete: Cascade)
+  studentId    String?                @map("student_id")
+  student      User?                  @relation("AssignmentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  missionId    String                 @map("mission_id")
+  mission      Mission                @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  instructions String                 @default("")
+  dueAt        DateTime?              @map("due_at")
+  published    Boolean                @default(true)
+  submissions  AssignmentSubmission[]
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+
+  @@index([classId])
+  @@index([studentId])
+  @@index([missionId])
+  @@index([teacherId])
+  @@map("assignments")
+}
+
+model AssignmentSubmission {
+  assignmentId  String            @map("assignment_id")
+  assignment    Assignment        @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  userId        String            @map("user_id")
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  submissionId  String            @map("submission_id")
+  submission    StudentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  status        AssignmentStatus  @default(SUBMITTED)
+  resubmissions Int               @default(0)
+  late          Boolean           @default(false)
+  submittedAt   DateTime          @default(now()) @map("submitted_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  @@id([assignmentId, userId])
+  @@index([userId])
+  @@index([submissionId])
+  @@map("assignment_submissions")
+}
+
+model Feedback {
+  id            String            @id @default(cuid())
+  submissionId  String            @map("submission_id")
+  submission    StudentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  teacherId     String            @map("teacher_id")
+  teacher       User              @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  version       Int
+  message       String
+  needsRevision Boolean           @default(false) @map("needs_revision")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  @@index([submissionId])
+  @@index([teacherId])
+  @@map("feedback")
+}
+
+/// Active learning time, one row per student and day.
+model LearningSession {
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  seconds   Int      @default(0)
+  lastSeen  DateTime @map("last_seen")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([userId, day])
+  @@map("learning_sessions")
+}
+
+model AiTutorUsage {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     String
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("ai_tutor_usage")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
