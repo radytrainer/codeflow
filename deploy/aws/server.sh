@@ -1,7 +1,9 @@
 #!/bin/bash
 # Runs on the server: server.sh release [domain] | admin <email> | backup | restore <file> | status
 set -euo pipefail
-base=/opt/codeflow
+umask 077
+base=${CODEFLOW_HOME:-/opt/codeflow}
+export PATH=$PATH:/snap/bin
 env=$base/.env
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 bucket=$(cat $base/bucket)
@@ -11,9 +13,9 @@ put() { sed -i "/^$1=/d" $env; echo "$1=$2" >> $env; }
 healthy() { for _ in $(seq 60); do curl -fsS -m 5 http://127.0.0.1:3000/api/health && echo && return 0; sleep 3; done 2>/dev/null; return 1; }
 backup() {
   local name file
-  name=codeflow-$(date -u +%Y%m%d-%H%M%S).dump; file=$(mktemp)
+  name=codeflow-$(date -u +%Y%m%d-%H%M%S).dump; file=$base/backup.dump
   dc exec -T postgres pg_dump -U codeflow -Fc codeflow > "$file"
-  /snap/bin/aws s3 cp --only-show-errors "$file" "s3://$bucket/backups/$name"
+  aws s3 cp --only-show-errors "$file" "s3://$bucket/backups/$name"
   rm -f "$file"; echo "Backup saved: $name"
 }
 
@@ -38,10 +40,10 @@ case "${1:-}" in
   admin) dc run --rm migrate npm run -s user:admin -- "$2" ;;
   backup) backup ;;
   restore)
-    file=$(mktemp); /snap/bin/aws s3 cp --only-show-errors "s3://$bucket/backups/$2" "$file"
+    file=$base/restore.dump; aws s3 cp --only-show-errors "s3://$bucket/backups/$2" "$file"
     backup; dc stop app
     dc exec -T postgres pg_restore -U codeflow -d codeflow --clean --if-exists --single-transaction < "$file" || { dc start app; echo "The restore failed and nothing was changed."; exit 1; }
     dc start app; rm -f "$file"; healthy; echo "Restored $2" ;;
-  status) dc ps -a; healthy; df -h / | tail -1; free -h | head -2; get APP_URL ;;
+  status) dc ps -a; healthy || echo "The app does not answer."; df -h / | tail -1; free -h | head -2; get APP_URL ;;
   *) sed -n 2p "$0"; exit 1 ;;
 esac

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Deployment on AWS: one command creates a server and another publishes the app, with HTTPS and nightly backups. See DEPLOY.md.
 - Khmer and English: all public and student pages, the whole course, step explanations and error messages. The browser's language is used first, and a button in the menu changes it. Teacher and administrator pages stay in English.
 - Visitors see the mission map and can play all of level 1 without an account. Their progress can be added to an account after login.
 - The flowchart and code workspaces are open without an account (**Draw** and **Code** in the top menu). Visitors save projects in the browser and can store them in an account after login. Teachers and administrators have both workspaces in their menu.

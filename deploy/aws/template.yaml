@@ -3,7 +3,7 @@ Description: CodeFlow on one server with HTTPS, a private bucket for releases an
 Parameters:
   ImageId:
     Type: AWS::EC2::Image::Id
-    Description: Ubuntu 24.04. Set once by "npm run aws -- up". A new value would replace the server and its database.
+    Description: Ubuntu 24.04. Set once by "node scripts/aws.mjs up". A new value would replace the server and its database.
   InstanceType:
     Type: String
     Default: t3.medium

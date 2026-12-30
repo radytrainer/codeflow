@@ -1,6 +1,6 @@
 # Deployment
 
-This guide installs CodeFlow on one Linux server, for example an OVHcloud VPS, with Docker Compose and Caddy for HTTPS.
+This guide installs CodeFlow on one Linux server, for example an OVHcloud VPS, with Docker Compose and Caddy for HTTPS. For AWS there are ready commands: see [DEPLOY.md](../DEPLOY.md).
 
 > The Docker files have been written but not yet built or started, because Docker was not running on the development computer. The same standalone build that the image contains was tested outside Docker. Do a trial on a test server first.
 

@@ -1,11 +1,11 @@
-// Deploys CodeFlow to one AWS server. See docs/aws.md.
+// Deploys CodeFlow to one AWS server. See DEPLOY.md.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-const HELP = `npm run aws -- <command> [--region ap-southeast-1] [--stack codeflow]
+const HELP = `node scripts/aws.mjs <command> [--region ap-southeast-1] [--stack codeflow]
   up [--size t3.medium]        create or update the server (this costs money)
   release [--domain a.b.com]   send this version to the server and start it
   admin <email>                make a registered account administrator
@@ -21,7 +21,7 @@ const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
 function run(program, args, { show = false, allowFail = false } = {}) {
   const r = spawnSync(program, args, { encoding: "utf8", stdio: show ? "inherit" : "pipe", maxBuffer: 1e8 });
-  if (r.error?.code === "ENOENT") stop(`"${program}" is not installed. See docs/aws.md.`);
+  if (r.error?.code === "ENOENT") stop(`"${program}" is not installed. See DEPLOY.md.`);
   if (r.status !== 0 && !allowFail) stop(show ? `${program} failed.` : r.stderr || r.stdout);
   return r;
 }
@@ -31,7 +31,7 @@ function outputs() {
   if (r.status !== 0) { if (/does not exist/.test(r.stderr)) return null; stop(r.stderr); }
   return Object.fromEntries((JSON.parse(r.stdout).Stacks[0].Outputs ?? []).map((o) => [o.OutputKey, o.OutputValue]));
 }
-const server = () => { const o = outputs(); if (!o?.ServerId) stop(`There is no server named "${opt.stack}" in ${opt.region}. Run "npm run aws -- up" first.`); return o; };
+const server = () => { const o = outputs(); if (!o?.ServerId) stop(`There is no server named "${opt.stack}" in ${opt.region}. Run "node scripts/aws.mjs up" first.`); return o; };
 
 function pack(file) {
   // Git Bash has another tar that reads "C:" as a computer name.
@@ -69,7 +69,7 @@ if (command === "up") {
   // Only for a new server. Another image later would replace the server.
   if (!exists) set.push(`ImageId=${aws("ssm", "get-parameter", "--name", "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id").Parameter.Value}`);
   run("aws", ["cloudformation", "deploy", "--stack-name", opt.stack, "--template-file", "deploy/aws/template.yaml", "--capabilities", "CAPABILITY_IAM", "--no-fail-on-empty-changeset", "--region", opt.region, ...(set.length ? ["--parameter-overrides", ...set] : [])], { show: true });
-  console.log(`The server address is ${server().Address}. Point the DNS A record of your domain there, then run: npm run aws -- release --domain your-domain`);
+  console.log(`The server address is ${server().Address}. Point the DNS A record of your domain there, then run: node scripts/aws.mjs release --domain your-domain`);
 } else if (command === "release") {
   if (opt.domain && !/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(opt.domain)) stop("Write the domain without https://, for example learn.example.com");
   const o = server(), dir = mkdtempSync(path.join(tmpdir(), "codeflow-")), name = new Date().toISOString().replace(/\D/g, "").slice(0, 14);

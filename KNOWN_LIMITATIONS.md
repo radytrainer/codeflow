@@ -3,6 +3,7 @@
 ## Not tested with the real service
 
 - **Docker:** the image and `docker-compose.yml` have never been built or started, because Docker was not running on the development computer. The standalone build used inside the image was tested outside Docker.
+- **AWS:** the deployment in `DEPLOY.md` was checked without an AWS account and has never run on a real server.
 - **Firebase Authentication:** sign-in was not tried with a real Firebase project. Token verification is tested with locally made keys.
 - **AI tutor:** no request was made to the AI provider, because no key was available. The built-in tutor is tested.
 - **Browsers:** automated tests use Google Chrome only.
